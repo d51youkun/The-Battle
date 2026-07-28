@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>The Battle - ミニスマブラ</title>
+<style>
+  :root{--bg:#111;--panel:#1c1c1c;--accent:#ffcc00;--text:#eee}
+  html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;background:linear-gradient(180deg,#0b1220 0%, #071018 100%);color:var(--text)}
+  .container{display:flex;gap:16px;padding:16px;align-items:flex-start}
+  .left{width:360px;background:var(--panel);padding:12px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.6)}
+  h1{font-size:18px;margin:6px 0 12px}
+  label{display:block;margin-top:8px;font-size:13px}
+  .stat-row{display:flex;gap:8px;align-items:center}
+  .stat-row input[type=range]{flex:1}
+  .btn{background:var(--accent);border:none;color:#000;padding:8px 12px;border-radius:6px;cursor:pointer;margin-top:12px;font-weight:700}
+  .small{font-size:13px;color:#bdbdbd}
+  .canvas-wrap{flex:1;display:flex;flex-direction:column;gap:8px}
+  #gameCanvas{background:linear-gradient(#87CEEB,#b5e0ff);border-radius:8px;display:block;max-width:100%;width:100%;height:560px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+  .hud{display:flex;justify-content:space-between;gap:12px}
+  .hpbar{width:260px;height:14px;background:#222;border-radius:8px;overflow:hidden}
+  .hpbar > .fill{height:100%;background:linear-gradient( #ff6b6b, #ff3b3b );width:100%}
+  .controls{font-size:13px;color:#ddd}
+  .mii-preview{width:80px;height:120px;border-radius:8px;background:linear-gradient(#f5f5f5,#ddd);display:flex;align-items:center;justify-content:center;margin-top:8px}
+  .mii-face{width:60px;height:60px;border-radius:50%;background:#ffd;display:flex;align-items:center;justify-content:center;position:relative}
+  .glasses{position:absolute;height:22px;top:22px;left:6px;right:6px;border-radius:6px;display:flex;align-items:center;justify-content:center}
+  .glasses .lens{width:40%;height:14px;border-radius:3px;background:#333;margin:0 4px}
+  .footer{font-size:12px;color:#aaa;margin-top:8px}
+  select,input[type=number]{width:100%;padding:6px;border-radius:6px;border:1px solid #333;background:#0d0d0d;color:var(--text)}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1}
+  .label-inline{display:flex;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="left">
+    <h1>The Battle - キャラ作成 & セットアップ</h1>
+
+    <label>キャラ名
+      <input id="nameInput" type="text" placeholder="プレイヤー名" value="Player" />
+    </label>
+
+    <label>Miiタイプ</label>
+    <div class="row">
+      <select id="miiType">
+        <option value="round">丸</option>
+        <option value="oval">楕円</option>
+        <option value="square">四角</option>
+        <option value="tall">縦長</option>
+        <option value="wide">横長</option>
+      </select>
+      <select id="gender">
+        <option value="male">男</option>
+        <option value="female">女</option>
+      </select>
+    </div>
+
+    <label class="label-inline">メガネ
+      <div>
+        <input id="glassesToggle" type="checkbox" checked /> 表示
+      </div>
+    </label>
+    <label>メガネ色
+      <input id="glassesColor" type="color" value="#333333" />
+    </label>
+
+    <label>ステータス合計は500にしてください（攻撃・HP・防御）</label>
+    <div class="stat-row"><div style="width:48px">攻撃</div><input id="atk" type="range" min="0" max="500" value="150" /><div style="width:48px;text-align:right"><span id="atkVal">150</span></div></div>
+    <div class="stat-row"><div style="width:48px">HP</div><input id="hp" type="range" min="0" max="500" value="250" /><div style="width:48px;text-align:right"><span id="hpVal">250</span></div></div>
+    <div class="stat-row"><div style="width:48px">防御</div><input id="def" type="range" min="0" max="500" value="100" /><div style="width:48px;text-align:right"><span id="defVal">100</span></div></div>
+    <div class="label-inline"><div class="small">合計: <span id="sumVal">500</span></div><div id="sumErr" class="error" style="display:none">合計は500にしてください</div></div>
+
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn" id="applyBtn">キャラを適用して開始</button>
+      <button class="btn" id="randomizeBtn" style="background:#66ccff">ランダム</button>
+    </div>
+
+    <div style="margin-top:12px">
+      <label>CPU人数</label>
+      <select id="cpuCount"><option>1</option><option>2</option><option>3</option></select>
+
+      <label>CPU強さ</label>
+      <select id="cpuDiff">
+        <option value="easy">Easy</option>
+        <option value="normal" selected>Normal</option>
+        <option value="hard">Hard</option>
+      </select>
+
+      <label>勝利回数（あなた）: <span id="winCounter">0</span></label>
+      <div class="small">50回勝利で「最強ボス」が解放されます</div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="mii-preview" id="preview">
+        <div class="mii-face" id="facePreview">
+          <div class="glasses" id="glassesPreview" style="display:flex">
+            <div class="lens"></div><div class="lens"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      操作: 矢印キー ← → 移動、↑ ジャンプ、/ 攻撃<br>
+      目標: CPUを場外またはHP0にして勝利を重ね、50回で最強ボス解放
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <div class="hud">
+      <div class="hpbar"><div id="playerHpFill" class="fill" style="width:100%"></div></div>
+      <div class="controls small">矢印: 移動 / ↑: ジャンプ / /: 攻撃</div>
+      <div class="small">敵数: <span id="enemyCount">0</span></div>
+    </div>
+    <canvas id="gameCanvas" width="900" height="560"></canvas>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="startBtn">試合開始</button>
+      <button class="btn" id="resetWins" style="background:#ff6666">勝利数リセット</button>
+      <div class="small" style="align-self:center">現在の勝利: <span id="winCounter2">0</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+  The Battle - simple Smash-like game
+  - Single-file HTML+JS
+  - 1P control: arrow keys, up = jump, / = attack
+  - CPU: simple AI
+  - Character creation enforces stat total = 500
+  - Win count stored in localStorage, unlock boss at 50 wins
+*/
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const state = {
+  player: null,
+  enemies: [],
+  gravity: 0.8,
+  floorY: canvas.height - 80,
+  running: false,
+  keys: {},
+  winCount: parseInt(localStorage.getItem('tb_wins') || '0',10) || 0,
+  bestUnlocked: false
+};
+
+// UI elements
+const atk = document.getElementById('atk');
+const hp = document.getElementById('hp');
+const def = document.getElementById('def');
+const atkVal = document.getElementById('atkVal');
+const hpVal = document.getElementById('hpVal');
+const defVal = document.getElementById('defVal');
+const sumVal = document.getElementById('sumVal');
+const sumErr = document.getElementById('sumErr');
+const applyBtn = document.getElementById('applyBtn');
+const startBtn = document.getElementById('startBtn');
+const randomizeBtn = document.getElementById('randomizeBtn');
+const cpuCountSel = document.getElementById('cpuCount');
+const cpuDiffSel = document.getElementById('cpuDiff');
+const nameInput = document.getElementById('nameInput');
+const glassesToggle = document.getElementById('glassesToggle');
+const glassesColor = document.getElementById('glassesColor');
+const miiType = document.getElementById('miiType');
+const previewFace = document.getElementById('facePreview');
+const glassesPreview = document.getElementById('glassesPreview');
+const enemyCountLabel = document.getElementById('enemyCount');
+const winCounter = document.getElementById('winCounter');
+const winCounter2 = document.getElementById('winCounter2');
+const playerHpFill = document.getElementById('playerHpFill');
+const resetWinsBtn = document.getElementById('resetWins');
+
+function updateStatLabels(){
+  atkVal.textContent = atk.value;
+  hpVal.textContent = hp.value;
+  defVal.textContent = def.value;
+  const s = Number(atk.value) + Number(hp.value) + Number(def.value);
+  sumVal.textContent = s;
+  if(s !== 500){ sumErr.style.display = 'inline'; } else { sumErr.style.display = 'none'; }
+}
+[atk,hp,def].forEach(e=>e.addEventListener('input',updateStatLabels));
+updateStatLabels();
+
+function randomizeCharacter(){
+  const a = Math.floor(Math.random()*300);
+  const b = Math.floor(Math.random()*(500-a));
+  const c = 500 - a - b;
+  atk.value = a; hp.value = b; def.value = c;
+  miiType.value = ['round','oval','square','tall','wide'][Math.floor(Math.random()*5)];
+  glassesToggle.checked = Math.random()>0.4;
+  glassesColor.value = '#'+Math.floor(Math.random()*16777215).toString(16).padStart(6,'0');
+  nameInput.value = ['Kai','Mii-chan','Taro','Hanako','Player'][Math.floor(Math.random()*5)];
+  updateStatLabels();
+  renderPreview();
+}
+randomizeBtn.addEventListener('click',randomizeCharacter);
+
+function renderPreview(){
+  // simple face preview adjustments
+  const type = miiType.value;
+  previewFace.style.borderRadius = (type==='square')? '8px' : (type==='tall')? '40%' : (type==='wide')? '50% 50% / 40% 60%' : '50%';
+  previewFace.style.width = (type==='tall')?'56px':'60px';
+  previewFace.style.height = (type==='wide')?'56px':'60px';
+  glassesPreview.style.display = glassesToggle.checked ? 'flex':'none';
+  glassesPreview.style.background = 'transparent';
+  const lenses = glassesPreview.querySelectorAll('.lens');
+  lenses.forEach(l=> l.style.background = glassesColor.value );
+}
+[miiType,glassesToggle,glassesColor].forEach(e=>e.addEventListener('change',renderPreview));
+renderPreview();
+
+applyBtn.addEventListener('click',()=>{
+  if(Number(atk.value)+Number(hp.value)+Number(def.value) !== 500){
+    alert('ステータスの合計を500にしてください。');
+    return;
+  }
+  alert('キャラが適用されました。右下の「試合開始」でバトルを始めてください。');
+});
+
+startBtn.addEventListener('click', ()=>{
+  if(Number(atk.value)+Number(hp.value)+Number(def.value) !== 500){
+    alert('ステータスの合計を500にしてください。');
+    return;
+  }
+  startMatch();
+});
+
+resetWinsBtn.addEventListener('click', ()=>{
+  if(confirm('勝利数をリセットしますか？')) {
+    state.winCount = 0;
+    localStorage.setItem('tb_wins','0');
+    updateWinUI();
+  }
+});
+
+// keep UI win display
+function updateWinUI(){
+  winCounter.textContent = state.winCount;
+  winCounter2.textContent = state.winCount;
+  document.getElementById('winCounter').textContent = state.winCount;
+  document.getElementById('winCounter2').textContent = state.winCount;
+  state.bestUnlocked = state.winCount >= 50;
+}
+updateWinUI();
+
+// Entities
+class Actor {
+  constructor(opts){
+    this.name = opts.name || 'CPU';
+    this.x = opts.x || 100;
+    this.y = opts.y || 0;
+    this.vx = 0; this.vy = 0;
+    this.w = 48; this.h = 64;
+    this.atk = opts.atk || 100;
+    this.maxHp = opts.hp || 200;
+    this.hp = this.maxHp;
+    this.def = opts.def || 50;
+    this.color = opts.color || '#ffcc88';
+    this.faceType = opts.faceType || 'round';
+    this.glasses = opts.glasses || false;
+    this.glassesColor = opts.glassesColor || '#333';
+    this.onGround = false;
+    this.facing = 1; // 1 right, -1 left
+    this.attackCooldown = 0;
+    this.stunned = 0;
+    this.dead = false;
+    this.isPlayer = !!opts.isPlayer;
+    this.score = 0;
+  }
+  rect(){ return {x:this.x-this.w/2,y:this.y-this.h, w:this.w, h:this.h}; }
+  center(){ return {x:this.x,y:this.y-this.h/2}; }
+}
+
+// simple collision between two rects
+function rectCollide(a,b){
+  return !(a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y);
+}
+
+// match setup
+function startMatch(){
+  state.running = true;
+  state.enemies = [];
+  state.player = new Actor({
+    name: nameInput.value || 'Player',
+    x: canvas.width * 0.2,
+    y: state.floorY,
+    atk: Number(atk.value),
+    hp: Number(hp.value),
+    def: Number(def.value),
+    color: '#88ccff',
+    faceType: miiType.value,
+    glasses: glassesToggle.checked,
+    glassesColor: glassesColor.value,
+    isPlayer: true
+  });
+  // create CPU(s)
+  const num = Number(cpuCountSel.value);
+  for(let i=0;i<num;i++){
+    let difficulty = cpuDiffSel.value;
+    let baseAtk=120, baseHp=220, baseDef=80;
+    if(difficulty==='easy'){ baseAtk=90;baseHp=200;baseDef=80; }
+    if(difficulty==='normal'){ baseAtk=120;baseHp=220;baseDef=90; }
+    if(difficulty==='hard'){ baseAtk=150;baseHp=240;baseDef=110; }
+    // if boss unlocked and choose random to spawn boss sometimes
+    if(state.bestUnlocked && Math.random()<0.25){
+      baseAtk = 300; baseHp = 500; baseDef = 200;
+    }
+    const e = new Actor({
+      name: 'CPU'+(i+1),
+      x: canvas.width * (0.6 + i*0.12),
+      y: state.floorY,
+      atk: Math.max(40, Math.floor(baseAtk + Math.random()*40)),
+      hp: Math.max(80, Math.floor(baseHp + Math.random()*80)),
+      def: Math.max(20, Math.floor(baseDef + Math.random()*60)),
+      color: '#ffccaa',
+      faceType: ['round','oval','square','tall','wide'][Math.floor(Math.random()*5)],
+      glasses: Math.random()>0.6,
+      glassesColor: '#'+Math.floor(Math.random()*16777215).toString(16).padStart(6,'0'),
+      isPlayer: false
+    });
+    state.enemies.push(e);
+  }
+  // enemy count update:
+  enemyCountLabel.textContent = state.enemies.length;
+  // reset player HP bar
+  playerHpFill.style.width = '100%';
+  // clear controls
+  state.keys = {};
+  // start loop
+  lastTime = performance.now();
+  loop(lastTime);
+}
+
+// keyboard
+window.addEventListener('keydown', (e)=>{
+  state.keys[e.key] = true;
+});
+window.addEventListener('keyup', (e)=>{
+  state.keys[e.key] = false;
+});
+
+// attack box: simple short-range in front of actor
+function attackBox(actor){
+  const r = actor.rect();
+  if(actor.facing===1){
+    return {x:r.x + r.w - 8, y: r.y + 12, w: 28, h: r.h - 24};
+  } else {
+    return {x: r.x - 28 + 8, y: r.y + 12, w: 28, h: r.h - 24};
+  }
+}
+
+let lastTime = 0;
+function loop(time){
+  const dt = Math.min(40, time - lastTime) / 16.666;
+  update(dt);
+  draw();
+  lastTime = time;
+  if(state.running) requestAnimationFrame(loop);
+}
+
+function update(dt){
+  // player controls
+  const p = state.player;
+  if(p && !p.dead){
+    // horizontal
+    if(state.keys['ArrowLeft']){ p.vx = -4; p.facing = -1; }
+    else if(state.keys['ArrowRight']){ p.vx = 4; p.facing = 1; }
+    else p.vx *= 0.8;
+
+    // jump
+    if(state.keys['ArrowUp'] && p.onGround){ p.vy = -12; p.onGround = false; }
+
+    // attack key: slash '/'
+    if(state.keys['/'] && p.attackCooldown <= 0){
+      doAttack(p);
+      p.attackCooldown = 28; // cooldown frames
+    }
+  }
+
+  // physics & updates for all actors
+  const actors = [p,...state.enemies];
+  for(const a of actors){
+    if(!a || a.dead) continue;
+
+    // apply gravity
+    a.vy += state.gravity;
+    a.x += a.vx;
+    a.y += a.vy;
+
+    // floor collision
+    if(a.y > state.floorY){
+      a.y = state.floorY;
+      a.vy = 0;
+      a.onGround = true;
+    } else {
+      a.onGround = false;
+    }
+
+    // walls
+    if(a.x < a.w/2) { a.x = a.w/2; a.vx = 0; }
+    if(a.x > canvas.width - a.w/2) { a.x = canvas.width - a.w/2; a.vx = 0; }
+
+    if(a.attackCooldown > 0) a.attackCooldown -= 1 * dt;
+
+    if(a.stunned > 0) a.stunned -= 1 * dt;
+  }
+
+  // AI for enemies
+  for(const e of state.enemies){
+    if(e.dead) continue;
+    aiStep(e, state.player, dt);
+  }
+
+  // handle attacks & collisions
+  // Player attacking enemies
+  if(p && !p.dead && p.attackCooldown > 0 && p.attackCooldown > 20){
+    const box = attackBox(p);
+    for(const e of state.enemies){
+      if(e.dead) continue;
+      if(rectCollide(box, e.rect())){
+        applyDamage(p,e);
+      }
+    }
+  }
+
+  // Enemies can attack player
+  for(const e of state.enemies){
+    if(e.dead) continue;
+    // enemy attack when their attackCooldown > 20 (we use same attackCooldown logic)
+    if(e.attackCooldown > 0 && e.attackCooldown > 18){
+      if(rectCollide(attackBox(e), p.rect())){
+        applyDamage(e, p);
+      }
+    }
+  }
+
+  // check HP or out of stage (stage edges cause ring-out)
+  // ring out boundaries left/right beyond canvas with margin
+  const leftBound = -60, rightBound = canvas.width + 60;
+  // remove dead / ringed actors
+  for(const e of state.enemies){
+    if(e.dead) continue;
+    if(e.hp <= 0 || e.x < leftBound || e.x > rightBound){
+      e.dead = true;
+    }
+  }
+  if(p && !p.dead){
+    if(p.hp <= 0 || p.x < leftBound || p.x > rightBound){
+      p.dead = true;
+    }
+  }
+
+  // end conditions
+  const aliveEnemies = state.enemies.filter(e=>!e.dead);
+  if(aliveEnemies.length === 0){
+    // player wins
+    state.running = false;
+    onMatchWin();
+  }
+  if(state.player && state.player.dead){
+    state.running = false;
+    onMatchLose();
+  }
+
+  // update HP bar for player
+  if(state.player){
+    const perc = Math.max(0, state.player.hp / state.player.maxHp * 100);
+    playerHpFill.style.width = perc + '%';
+  }
+}
+
+function onMatchWin(){
+  state.winCount++;
+  localStorage.setItem('tb_wins', String(state.winCount));
+  updateWinUI();
+  alert('あなたの勝ち！ 現在の勝利数: ' + state.winCount);
+}
+
+function onMatchLose(){
+  alert('敗北... 再挑戦してください');
+}
+
+// simple attack damage
+function applyDamage(attacker, target){
+  // prevent multiple hits in same attack window by nudging attackCooldown
+  if(attacker._hitRecently) return;
+  attacker._hitRecently = true;
+  setTimeout(()=> attacker._hitRecently = false, 180);
+
+  // damage formula: base = attacker's atk - target.def * 0.3
+  let dmg = Math.max(6, Math.round(attacker.atk - target.def * 0.25 + (Math.random()*10-5)));
+  // apply to HP
+  target.hp = Math.max(0, target.hp - dmg);
+
+  // knockback proportional to damage and attacker's atk
+  const kb = (dmg / 6) * (attacker.facing) * 2;
+  target.vx += kb;
+  target.vy -= Math.min(6, dmg/8);
+
+  // small stagger
+  target.stunned = 6;
+
+  // visual feedback: briefly tint
+  target._flash = 6;
+}
+
+// enemy AI
+function aiStep(e, player, dt){
+  if(!player || player.dead) { e.vx = 0; return; }
+  const difficulty = cpuDiffSel.value;
+  // difficulty parameters
+  let reaction = 0.015; // lower = faster
+  let aggression = 0.5;
+  let attackBias = 0.3;
+  if(difficulty==='easy'){ reaction = 0.06; aggression = 0.35; attackBias = 0.2; }
+  if(difficulty==='normal'){ reaction = 0.03; aggression = 0.55; attackBias = 0.35; }
+  if(difficulty==='hard'){ reaction = 0.01; aggression = 0.75; attackBias = 0.55; }
+
+  // boss stronger behavior if unlocked
+  if(state.bestUnlocked && e.atk > 250){
+    reaction *= 0.6; aggression = Math.max(aggression,0.8); attackBias = Math.max(attackBias,0.7);
+  }
+
+  // decide to move toward player
+  if(Math.random() < 0.02 / reaction){
+    // small decision
+    const dx = player.x - e.x;
+    if(Math.abs(dx) > 80){
+      e.vx += Math.sign(dx) * 0.6;
+      e.facing = Math.sign(dx);
+    } else {
+      // close: sometimes retreat or strafe
+      if(Math.random() < 0.3) e.vx += (Math.random()-0.5)*1.6;
+    }
+  }
+  // clamp
+  e.vx = Math.max(-5, Math.min(5, e.vx));
+  // jump sometimes if near edge or player above
+  if(e.onGround && Math.abs(player.x - e.x) < 160 && Math.random() < 0.01 / reaction){
+    e.vy = -10;
+  }
+
+  // attack decision
+  if(e.attackCooldown <= 0){
+    // attack if in range and biased by aggression
+    if(Math.abs(player.x - e.x) < 70 && Math.random() < (attackBias + aggression*0.2)){
+      e.attackCooldown = 28 + Math.floor(Math.random()*16) * reaction * 1;
+      // attack animation window flagged by cooldown > 18 in update loop
+      e.attackCooldown = Math.max(18, e.attackCooldown);
+    } else {
+      // chance to set a cooldown without attacking (preparing)
+      if(Math.random() < 0.02) e.attackCooldown = 24;
+    }
+  }
+}
+
+// drawing
+function draw(){
+  // background
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // sky gradient
+  const g = ctx.createLinearGradient(0,0,0,canvas.height);
+  g.addColorStop(0,'#a3d8ff'); g.addColorStop(1,'#7ec0ff');
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // stage (simple platform)
+  ctx.fillStyle = '#6b4f2f';
+  const stageY = state.floorY + 20;
+  ctx.fillRect(0, stageY, canvas.width, canvas.height - stageY);
+
+  // draw actors
+  drawActor(state.player);
+  for(const e of state.enemies) drawActor(e);
+
+  // HUD: enemy HP bars
+  let ex = 10;
+  state.enemies.forEach((e,i)=>{
+    if(e.dead) return;
+    const w = 140;
+    const h = 10;
+    const px = canvas.width - w - 12;
+    const py = 12 + i*(h+6);
+    ctx.fillStyle = '#222';
+    ctx.fillRect(px,py,w,h);
+    ctx.fillStyle = '#ff8a8a';
+    ctx.fillRect(px,py, Math.max(0, w * (e.hp / e.maxHp)), h);
+    ctx.strokeStyle = '#0008';
+    ctx.strokeRect(px,py,w,h);
+    ctx.fillStyle = '#fff';
+    ctx.font = '12px sans-serif';
+    ctx.fillText(e.name + ' HP:' + Math.floor(e.hp), px, py + h + 12);
+  });
+}
+
+function drawActor(a){
+  if(!a || a.dead) return;
+  const r = a.rect();
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(a.x, state.floorY + 8, a.w*0.6, 10, 0,0,Math.PI*2);
+  ctx.fill();
+
+  // body
+  ctx.save();
+  ctx.translate(a.x, a.y - a.h/2);
+  // flash tint when hit
+  if(a._flash && a._flash > 0){ ctx.globalAlpha = 0.7; a._flash -= 0.6; }
+  ctx.fillStyle = a.color;
+  // draw torso rectangle
+  ctx.fillRect(-a.w/2, -a.h/2 + 14, a.w, a.h - 22);
+
+  // head (Mii style)
+  const type = a.faceType || 'round';
+  ctx.fillStyle = '#ffdca0';
+  if(type === 'round'){
+    ctx.beginPath(); ctx.ellipse(0, -a.h/2 + 6, 26, 26, 0,0,Math.PI*2); ctx.fill();
+  } else if(type === 'oval'){
+    ctx.beginPath(); ctx.ellipse(0, -a.h/2 + 8, 28, 20, 0,0,Math.PI*2); ctx.fill();
+  } else if(type === 'square'){
+    ctx.fillRect(-22, -a.h/2 -2, 44, 36);
+  } else if(type === 'tall'){
+    ctx.beginPath(); ctx.ellipse(0, -a.h/2 + 0, 20, 30, 0,0,Math.PI*2); ctx.fill();
+  } else if(type === 'wide'){
+    ctx.beginPath(); ctx.ellipse(0, -a.h/2 + 8, 32, 18, 0,0,Math.PI*2); ctx.fill();
+  }
+  // eyes
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.ellipse(-8, -a.h/2 + 4, 3,4,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(8, -a.h/2 + 4, 3,4,0,0,Math.PI*2); ctx.fill();
+
+  // glasses
+  if(a.glasses){
+    ctx.fillStyle = a.glassesColor || '#333';
+    ctx.fillRect(-20, -a.h/2 + 6, 14, 8);
+    ctx.fillRect(6, -a.h/2 + 6, 14, 8);
+    ctx.fillStyle = a.glassesColor;
+    ctx.fillRect(-6, -a.h/2 + 10, 12, 2);
+  }
+
+  // name tag
+  ctx.fillStyle = '#fff';
+  ctx.font = '12px sans-serif';
+  ctx.fillText(a.name, -a.w/2, -a.h/2 - 10);
+
+  // HP above head for non-player
+  if(!a.isPlayer){
+    ctx.fillStyle = '#fff';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(Math.max(0,Math.floor(a.hp)) + '/' + a.maxHp, -a.w/2, -a.h/2 - 22);
+  }
+
+  // attack box (debug)
+  // if attacking show a short slash
+  if(a.attackCooldown > 18){
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    const box = attackBox(a);
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+  }
+
+  ctx.restore();
+
+  // check ring-out indicator (if near edge)
+  if(a.x < 40 || a.x > canvas.width - 40){
+    // draw warning
+    ctx.fillStyle = 'rgba(255,80,80,0.9)';
+    ctx.font = '14px sans-serif';
+    ctx.fillText('!' , a.x - 4, a.y - a.h - 8);
+  }
+}
+
+// player attack function (synchronous)
+function doAttack(actor){
+  // play a simple attack: quick forward velocity
+  actor.vx += actor.facing * 1.2;
+  actor.attackCooldown = 28;
+}
+
+// initialize a basic loop paint when idle
+(function idleLoop(){
+  // draw simple idle canvas with preview actors if not running
+  if(!state.running){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#77c2ff';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#6b4f2f';
+    const stageY = state.floorY + 20;
+    ctx.fillRect(0, stageY, canvas.width, canvas.height - stageY);
+    ctx.fillStyle = '#fff';
+    ctx.font = '20px sans-serif';
+    ctx.fillText('The Battle - 試合準備中', 18, 38);
+  }
+  requestAnimationFrame(idleLoop);
+})();
+
+// initialize preview player in preview panel to reflect changes
+setInterval(renderPreview, 200);
+
+// ensure win UI initial
+updateWinUI();
+</script>
+</body>
+</html>
